@@ -80,6 +80,9 @@ skipped automatically and tagged `(unavailable)`.
 
 On by default (`--no-notify` or `PASWITCH_NOTIFY=0` to disable). Repeated taps
 replace the previous popup in place instead of stacking.
+Communication with the notification service is limited to three seconds,
+including connection setup, so a stalled bus cannot keep the switch lock held
+indefinitely.
 
 ### Exit codes
 

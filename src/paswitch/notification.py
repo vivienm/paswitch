@@ -22,9 +22,9 @@ from pathlib import Path
 from typing import Literal
 
 from jeepney import DBusAddress, HeaderFields, MessageType, new_method_call
-from jeepney.io.blocking import open_dbus_connection
 
 from . import paths
+from .dbus import open_dbus_connection
 
 logger = logging.getLogger(__name__)
 
@@ -38,14 +38,8 @@ _STATE_FILENAME = "notification-id"
 # `replace_id` is marshalled as a uint32; cap the persisted id to that range.
 _MAX_ID = 2**32 - 1
 
-# Best-effort timeouts (seconds) to keep a stuck bus from freezing an audio
-# switch: one for the auth handshake, one for the reply to `Notify`. Kept
-# separate rather than sharing a single value, which would conflate two distinct
-# waits. Note these don't cover the `Hello` call jeepney makes between the two
-# (when registering on the bus): in practice a bus that finished auth answers it
-# at once, so it's left unbounded rather than wrapped in a watchdog.
-_AUTH_TIMEOUT = 1.0
-_REPLY_TIMEOUT = 2.0
+# One budget for authentication, Hello, and all notification requests.
+_NOTIFICATION_TIMEOUT = 3.0
 
 # The freedesktop notification service on the session bus.
 _NOTIFICATIONS = DBusAddress(
@@ -153,8 +147,8 @@ def send(
     # warning — but neither is ever allowed to disrupt an audio switch.
     conn = None
     try:
-        conn = open_dbus_connection(bus="SESSION", auth_timeout=_AUTH_TIMEOUT)
-        reply = conn.send_and_get_reply(call, timeout=_REPLY_TIMEOUT)
+        conn = open_dbus_connection(bus="SESSION", timeout=_NOTIFICATION_TIMEOUT)
+        reply = conn.send_and_get_reply(call)
     except (OSError, KeyError) as exc:
         # KeyError if DBUS_SESSION_BUS_ADDRESS is unset, OSError if the socket
         # is gone or the handshake/reply times out (TimeoutError is an OSError)
