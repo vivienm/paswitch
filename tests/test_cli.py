@@ -119,8 +119,7 @@ def test_format_sink_marks_default_and_states() -> None:
 
 
 def test_format_sink_default_unavailable_keeps_bold_not_yellow() -> None:
-    # An unavailable *default* still carries the tag, but stays bold rather than
-    # turning yellow: yellow means "skipped when cycling" and the default never is.
+    # The default keeps its bold styling even when a tag marks it as skipped.
     import typer
 
     yellow_seq = typer.style("x", fg=typer.colors.YELLOW).split("x")[0]  # ANSI prefix
@@ -292,6 +291,24 @@ def test_cli_list_marks_excluded(patched_cli: CliDoubles) -> None:
     # Default "a" spans lines 0-1; excluded "hdmi" spans lines 2-3.
     assert lines[0].startswith("* ") and "Speakers" in lines[0]
     assert "(excluded)" in lines[2] and "HDMI" in lines[2]
+
+
+@pytest.mark.parametrize("args", [[], ["list"]])
+def test_cli_list_marks_excluded_default(
+    patched_cli: CliDoubles, args: list[str]
+) -> None:
+    backend = patched_cli.install(
+        FakeBackend(
+            [sink("a", "Speakers", index=0), sink("b", "Headphones", index=1)],
+            default="a",
+        )
+    )
+    result = runner.invoke(cli.app, ["--exclude", "*", *args])
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert lines[0].startswith("* ") and "Speakers  (excluded)" in lines[0]
+    assert "Headphones  (excluded)" in lines[2]
+    assert backend.default_set_to is None
 
 
 def test_cli_set_not_found(patched_cli: CliDoubles) -> None:

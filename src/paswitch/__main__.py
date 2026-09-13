@@ -81,8 +81,8 @@ def _format_sink(sink: Sink, *, default: bool, excluded: bool) -> str:
         states.append("excluded")
     if not sink.is_available:
         states.append("unavailable")
-    # Yellow marks a sink skipped when cycling; the default never is, so it
-    # keeps its bold styling and only the tag conveys an unavailable port.
+    # The default keeps its bold styling; tags still show why it is skipped
+    # when cycling. Other skipped sinks are highlighted in yellow.
     colour = typer.colors.YELLOW if states and not default else None
     marker = typer.style("*" if default else " ", bold=default, fg=colour)
     index = typer.style(f"{sink.index:>4}", bold=default, fg=colour)
@@ -204,7 +204,7 @@ def _do_list(ctx: typer.Context) -> None:
         ) from exc
     for sink in sinks:
         is_default = sink.name == default
-        excluded = not is_default and settings.exclude.match(sink)
+        excluded = settings.exclude.match(sink)
         typer.echo(_format_sink(sink, default=is_default, excluded=excluded))
 
 
