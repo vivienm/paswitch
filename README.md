@@ -36,6 +36,27 @@ paswitch --no-notify next              # no desktop notification
 paswitch --log-level debug list        # verbose logging
 ```
 
+### Canonical sink names and descriptions
+
+Use `paswitch list` to see the names and descriptions that `set` and `--exclude`
+actually match. The technical name is shown in brackets on the second line;
+copy it without the brackets for an exact `paswitch set NAME` match.
+
+paswitch runs `pactl` with `LC_ALL=C LANGUAGE=C` because even its JSON status
+values (such as port availability) are translated. A plain `pactl list sinks`
+in another language may therefore differ from the values paswitch uses. To
+inspect the underlying canonical JSON, run:
+
+```sh
+LC_ALL=C LANGUAGE=C pactl --format=json list sinks
+```
+
+Descriptions supplied by the audio server can still be localized. paswitch
+also substitutes a label when a description is missing or broken, so prefer
+`paswitch list` when choosing description substrings or exclusion globs. A
+translated label copied from another audio tool may not match; technical names
+avoid that ambiguity.
+
 ### Excluding sinks
 
 `-x GLOBS` skips sinks matching a colon-separated list of case-insensitive

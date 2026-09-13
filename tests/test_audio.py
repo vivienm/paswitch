@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from collections.abc import Sequence
+from pathlib import Path
 
 import pytest
 
@@ -180,6 +182,33 @@ def test_cycle_default_refused_raises() -> None:
 
 
 # --- pactl backend ----------------------------------------------------------
+
+
+def test_pactl_backend_uses_canonical_locale(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Exercise the real subprocess boundary: translated JSON status strings
+    # must not make an unavailable port look usable. Keep the server selection
+    # and the parent's locale intact.
+    pactl = tmp_path / "pactl"
+    pactl.write_text(
+        "#!/bin/sh\n"
+        'test "$LC_ALL" = C && test "$LANGUAGE" = C || exit 1\n'
+        'test "$PULSE_SERVER" = unix:/test/pulse || exit 1\n'
+        "cat <<'JSON'\n"
+        '[{"index": 0, "name": "hdmi", "active_port": "hdmi-port", '
+        '"ports": [{"name": "hdmi-port", "availability": "not available"}]}]\n'
+        "JSON\n"
+    )
+    pactl.chmod(0o700)
+    monkeypatch.setenv("LC_ALL", "fr_FR.UTF-8")
+    monkeypatch.setenv("LANGUAGE", "fr")
+    monkeypatch.setenv("PULSE_SERVER", "unix:/test/pulse")
+
+    (sink,) = PactlBackend(str(pactl)).list_sinks()
+    assert not sink.is_available
+    assert os.environ["LC_ALL"] == "fr_FR.UTF-8"
+    assert os.environ["LANGUAGE"] == "fr"
 
 
 def test_pactl_backend_parses_sinks(monkeypatch: pytest.MonkeyPatch) -> None:

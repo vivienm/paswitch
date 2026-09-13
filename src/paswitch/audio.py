@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -109,6 +110,10 @@ class PactlBackend:
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
+                # Even JSON port availability is translated by pactl. Keep
+                # machine-readable values stable without changing our caller's
+                # locale or losing audio-server/session environment variables.
+                env={**os.environ, "LC_ALL": "C", "LANGUAGE": "C"},
             )
         except FileNotFoundError as exc:
             raise BackendError(f"{self._pactl!r} not found in PATH") from exc
