@@ -5,7 +5,7 @@ A tiny CLI audio output switcher for PipeWire and PulseAudio.
 ## Install
 
 ```sh
-uv tool install https://github.com/vivienm/paswitch
+uv tool install git+https://github.com/vivienm/paswitch
 ```
 
 From a checkout:
