@@ -57,6 +57,16 @@ also substitutes a label when a description is missing or broken, so prefer
 translated label copied from another audio tool may not match; technical names
 avoid that ambiguity.
 
+### Rapid key presses
+
+`next`, `prev`, and `set` share a per-user lock, held until the switch and its
+notification finish. Overlapping invocations wait their turn so each one reads
+the updated default. The lock lives under `$XDG_RUNTIME_DIR/paswitch/`, or
+`$XDG_CACHE_HOME/paswitch/` (default `~/.cache/paswitch/`) when no runtime
+directory is available. Keep these environment settings consistent between
+invocations. The lock file is kept in place; the lock itself is released when
+the process exits.
+
 ### Excluding sinks
 
 `-x GLOBS` skips sinks matching a colon-separated list of case-insensitive
@@ -75,5 +85,5 @@ replace the previous popup in place instead of stacking.
 
 - `0` — success
 - `1` — nothing to switch to, or sink not found
-- `2` — audio backend error (`pactl` missing or failed)
+- `2` — audio backend error (`pactl` missing or failed), or switch lock failure
 - `3` — the server silently refused the switch and kept the old default

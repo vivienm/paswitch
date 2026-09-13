@@ -22,6 +22,7 @@ from .audio import (
     switch_to,
 )
 from .exclude import Exclude
+from .locking import switch_lock
 
 logger = logging.getLogger(__name__)
 
@@ -122,16 +123,17 @@ def _do_cycle(ctx: typer.Context, direction: Direction) -> None:
     settings: Settings = ctx.obj
     notify = settings.notify
     try:
-        target = cycle_default(
-            _backend(), direction=direction, exclude=settings.exclude
-        )
+        with switch_lock():
+            target = cycle_default(
+                _backend(), direction=direction, exclude=settings.exclude
+            )
+            _announce(target, notify=notify)
     except NothingToSwitchError as exc:
         raise _fail(f"Nothing to switch: {exc}", code=1) from exc
     except SwitchRefusedError as exc:
         raise _fail(f"Switch refused: {exc}", code=3, notify=notify) from exc
     except BackendError as exc:
         raise _fail(f"Audio backend error: {exc}", code=2, notify=notify) from exc
-    _announce(target, notify=notify)
 
 
 @app.callback(invoke_without_command=True)
@@ -224,14 +226,15 @@ def set_sink(
     settings: Settings = ctx.obj
     notify = settings.notify
     try:
-        target = switch_to(_backend(), name)
+        with switch_lock():
+            target = switch_to(_backend(), name)
+            _announce(target, notify=notify)
     except SinkNotFoundError as exc:
         raise _fail(f"Sink not found: {exc}", code=1) from exc
     except SwitchRefusedError as exc:
         raise _fail(f"Switch refused: {exc}", code=3, notify=notify) from exc
     except BackendError as exc:
         raise _fail(f"Audio backend error: {exc}", code=2, notify=notify) from exc
-    _announce(target, notify=notify)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -25,9 +26,10 @@ class CliDoubles:
 
 
 @pytest.fixture
-def patched_cli(monkeypatch: pytest.MonkeyPatch) -> CliDoubles:
+def patched_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> CliDoubles:
     """Replace the real backend and notifier with in-memory doubles."""
     notified: list[str] = []
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
 
     def fake_notify(summary: str, **_: object) -> None:
         notified.append(summary)
