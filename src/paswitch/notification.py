@@ -11,17 +11,28 @@ method returns the new notification's id, and accepts a `replace_id`, both part
 of the stable freedesktop spec. paswitch is a one-shot process, so to replace
 the previous popup in place (instead of stacking a fresh one every time the
 user taps the switch key) that id is remembered between runs under
-`$XDG_RUNTIME_DIR/paswitch/` and passed back as `replace_id`.
+`$XDG_RUNTIME_DIR/paswitch/`, together with the bus and service identities.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from jeepney import DBusAddress, HeaderFields, MessageType, new_method_call
+from jeepney import (
+    DBusAddress,
+    DBusErrorResponse,
+    HeaderFields,
+    MessageType,
+    new_method_call,
+)
+from jeepney.bus_messages import message_bus
+from jeepney.io.blocking import DBusConnection
+from jeepney.wrappers import unwrap_msg
 
 from . import paths
 from .dbus import open_dbus_connection
@@ -49,6 +60,37 @@ _NOTIFICATIONS = DBusAddress(
 )
 
 
+@dataclass(frozen=True)
+class ServerIdentity:
+    """Unique names are only unique within one bus, so remember both."""
+
+    bus_id: str
+    owner: str
+
+
+def _server_identity(conn: DBusConnection) -> ServerIdentity:
+    bus_id = unwrap_msg(conn.send_and_get_reply(message_bus.GetId()))[0]
+    try:
+        owner_reply = conn.send_and_get_reply(
+            message_bus.GetNameOwner(_NOTIFICATIONS.bus_name)
+        )
+        owner = unwrap_msg(owner_reply)[0]
+    except DBusErrorResponse as exc:
+        if exc.name != "org.freedesktop.DBus.Error.NameHasNoOwner":
+            raise
+        # Notify normally activates an idle daemon. Resolve its unique name
+        # after activation so a restart cannot redirect a cached replace_id.
+        unwrap_msg(
+            conn.send_and_get_reply(
+                message_bus.StartServiceByName(_NOTIFICATIONS.bus_name)
+            )
+        )
+        owner = unwrap_msg(
+            conn.send_and_get_reply(message_bus.GetNameOwner(_NOTIFICATIONS.bus_name))
+        )[0]
+    return ServerIdentity(bus_id, owner)
+
+
 def _state_path() -> Path | None:
     """Where to remember the id of the last notification, or `None`.
 
@@ -67,30 +109,33 @@ def _state_path() -> Path | None:
     return runtime / _STATE_FILENAME if runtime is not None else None
 
 
-def _read_last_id(path: Path) -> int:
-    """Read the last notification id, or `0` (the "no replacement" sentinel).
-
-    `Notify`'s `replace_id` treats `0` as "allocate a fresh id", so a missing,
-    unreadable or garbled state file degrades gracefully to a new popup.
-    """
+def _read_last_id(path: Path, server: ServerIdentity) -> int:
+    """Reuse an id only on the bus and service instance that allocated it."""
     try:
-        text = path.read_text(encoding="ascii").strip()
-        # Reject anything but a positive integer so a garbled (but still ASCII)
-        # state file never becomes a bogus replace_id. `int()` stays inside the
-        # `try`: a digit string past CPython's 4300-digit limit raises here too.
-        value = int(text) if text.isdigit() else 0
+        state = json.loads(path.read_text(encoding="ascii"))
     except (OSError, ValueError):
-        # ValueError covers a non-ASCII state file (UnicodeDecodeError) or a
-        # digit string too long for `int()` to parse.
         return 0
-    # Clamp out-of-range values so an id can't overflow the uint32 it is
-    # marshalled as.
-    return value if value <= _MAX_ID else 0
+    # Legacy files contained only an integer and cannot establish ownership.
+    if not isinstance(state, dict):
+        return 0
+    if state.get("bus_id") != server.bus_id or state.get("owner") != server.owner:
+        return 0
+    value = state.get("id")
+    return value if type(value) is int and 0 < value <= _MAX_ID else 0
 
 
-def _write_last_id(path: Path, notification_id: int) -> None:
+def _write_last_id(path: Path, notification_id: int, server: ServerIdentity) -> None:
     try:
-        path.write_text(str(notification_id), encoding="ascii")
+        path.write_text(
+            json.dumps(
+                {
+                    "bus_id": server.bus_id,
+                    "owner": server.owner,
+                    "id": notification_id,
+                }
+            ),
+            encoding="ascii",
+        )
     except OSError as exc:
         logger.debug("could not persist notification id: %s", exc)
 
@@ -122,7 +167,6 @@ def send(
     # `_state_path` is resolved once and threaded to the read/write helpers so
     # we don't repeat the env lookup + stat + mkdir several times per call.
     state_path = _state_path() if replace else None
-    replace_id = _read_last_id(state_path) if state_path is not None else 0
 
     hints: dict[str, tuple[str, object]] = {
         "urgency": ("y", _URGENCY_VALUES[urgency]),
@@ -130,30 +174,37 @@ def send(
     if transient:
         hints["transient"] = ("b", True)
 
-    # Notify(app_name, replace_id, app_icon, summary, body, actions, hints,
-    #        expire_timeout) -> uint32 id. Signature: susssasa{sv}i.
-    call = new_method_call(
-        _NOTIFICATIONS,
-        "Notify",
-        "susssasa{sv}i",
-        # `expire_timeout` is a signed int32 (`i`); -1 means "server default"
-        # and 0 "never expire", so pass the caller's value through unchanged.
-        ("paswitch", replace_id, "", summary, body or "", [], hints, expire_ms),
-    )
-
     # Open the bus, send the call and close the connection under one best-effort
     # policy: an expected unavailability (no session bus, dead socket, a failed
     # call) is logged at debug and swallowed, while anything else is surfaced at
     # warning — but neither is ever allowed to disrupt an audio switch.
     conn = None
+    server = None
     try:
         conn = open_dbus_connection(bus="SESSION", timeout=_NOTIFICATION_TIMEOUT)
+        destination = _NOTIFICATIONS
+        replace_id = 0
+        if state_path is not None:
+            server = _server_identity(conn)
+            replace_id = _read_last_id(state_path, server)
+            # Address this exact instance, not the replaceable well-known name.
+            destination = DBusAddress(
+                _NOTIFICATIONS.object_path,
+                bus_name=server.owner,
+                interface=_NOTIFICATIONS.interface,
+            )
+        call = new_method_call(
+            destination,
+            "Notify",
+            "susssasa{sv}i",
+            ("paswitch", replace_id, "", summary, body or "", [], hints, expire_ms),
+        )
         reply = conn.send_and_get_reply(call)
-    except (OSError, KeyError) as exc:
+    except (OSError, KeyError, DBusErrorResponse) as exc:
         # KeyError if DBUS_SESSION_BUS_ADDRESS is unset, OSError if the socket
         # is gone or the handshake/reply times out (TimeoutError is an OSError)
-        # — e.g. running headless. A daemon-side failure comes back as an error
-        # reply (handled below), not as an exception here. Skip silently.
+        # — e.g. running headless. Identity/activation calls can also raise a
+        # D-Bus error when no notification service is available. Skip silently.
         logger.debug("no session bus, skipping notification: %s", exc)
         return
     except Exception as exc:
@@ -180,5 +231,12 @@ def send(
         return
     # A conformant Notify reply carries the new id as a single uint32; guard the
     # body shape so a misbehaving daemon can't turn the unpack into a raise.
-    if state_path is not None and reply.body:
-        _write_last_id(state_path, reply.body[0])
+    if (
+        state_path is not None
+        and server is not None
+        and reply.header.fields.get(HeaderFields.sender) == server.owner
+        and len(reply.body) == 1
+        and type(reply.body[0]) is int
+        and 0 < reply.body[0] <= _MAX_ID
+    ):
+        _write_last_id(state_path, reply.body[0], server)

@@ -79,7 +79,9 @@ skipped automatically and tagged `(unavailable)`.
 ### Notifications
 
 On by default (`--no-notify` or `PASWITCH_NOTIFY=0` to disable). Repeated taps
-replace the previous popup in place instead of stacking.
+replace the previous popup in place instead of stacking when
+`$XDG_RUNTIME_DIR` is available. The saved identifier is scoped to the bus and
+notification service instance, so restarting either starts a fresh popup.
 Communication with the notification service is limited to three seconds,
 including connection setup, so a stalled bus cannot keep the switch lock held
 indefinitely.
