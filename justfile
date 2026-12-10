@@ -17,8 +17,9 @@ ruff-format:
 ty:
     uv run ty check
 
-pytest *args="":
-    uv run pytest {{args}}
+[positional-arguments]
+pytest *args:
+    uv run pytest "$@"
 
 uv-audit:
     uv audit
@@ -26,5 +27,6 @@ uv-audit:
 typos:
     uv run typos
 
-run *args="":
-    uv run paswitch {{args}}
+[positional-arguments]
+run *args:
+    uv run -- paswitch "$@"

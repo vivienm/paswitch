@@ -6,12 +6,13 @@ readme = "README.md"
 authors = [
     { name = "Vivien Maisonneuve", email = "v.maisonneuve@gmail.com" },
 ]
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.13"
 dependencies = [
     "jeepney>=0.9.0",
-    "typer-slim>=0.12.3",
+    "typer>=0.27.3",
 ]
 
 [project.scripts]
@@ -22,17 +23,17 @@ Repository = "https://github.com/vivienm/paswitch"
 Issues = "https://github.com/vivienm/paswitch/issues"
 
 [build-system]
-requires = ["uv_build<0.12"]
+requires = ["uv_build>=0.13.6,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "pytest>=8.3.1",
-    "pytest-randomly>=3.15.0",
-    "ruff>=0.5.4",
-    "rust-just>=1.43.1",
-    "ty>=0.0.7",
-    "typos>=1.30.0",
+    "pytest>=9.1.1",
+    "pytest-randomly>=5.0.0",
+    "ruff>=0.17.3",
+    "rust-just>=1.59.0",
+    "ty>=0.0.92",
+    "typos>=1.51.1",
 ]
 
 [tool.ruff.lint]
