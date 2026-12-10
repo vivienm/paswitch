@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -19,7 +19,7 @@ from paswitch import notification
 
 
 @contextmanager
-def _bus() -> Iterator[str]:
+def _bus() -> Generator[str]:
     binary = shutil.which("dbus-daemon")
     if binary is None:
         pytest.skip("dbus-daemon is needed for the private bus integration test")
@@ -38,7 +38,7 @@ def _bus() -> Iterator[str]:
 
 
 @contextmanager
-def _service(address: str) -> Iterator[list[int]]:
+def _service(address: str) -> Generator[list[int]]:
     conn = open_dbus_connection(address)
     stopped = threading.Event()
     replacements: list[int] = []
@@ -59,7 +59,8 @@ def _service(address: str) -> Iterator[list[int]]:
                 )
                 replacements.append(message.body[1])
                 conn.send(new_method_return(message, "u", (7,)))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
+            # Report worker failures in the test thread after joining.
             failures.append(exc)
 
     thread = threading.Thread(target=serve)

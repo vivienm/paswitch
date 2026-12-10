@@ -207,7 +207,7 @@ def send(
         # D-Bus error when no notification service is available. Skip silently.
         logger.debug("no session bus, skipping notification: %s", exc)
         return
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         # Unexpected (bus refused the handshake, unsupported transport, a
         # marshalling bug, …). Likely points at a real problem rather than a
         # missing daemon, so surface it — but still skip.

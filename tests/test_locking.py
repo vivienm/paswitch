@@ -137,9 +137,8 @@ def test_switch_lock_released_on_exception(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    with pytest.raises(RuntimeError, match="switch failed"):
-        with switch_lock():
-            raise RuntimeError("switch failed")
+    with pytest.raises(RuntimeError, match="switch failed"), switch_lock():
+        raise RuntimeError("switch failed")
     # A separate open file description must be able to take the same lock.
     with paths.switch_lock_path().open("a") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import fcntl
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 from . import paths
@@ -11,7 +11,7 @@ from .audio import BackendError
 
 
 @contextmanager
-def switch_lock() -> Iterator[None]:
+def switch_lock() -> Generator[None]:
     """Hold the lock until the switch and its announcement have completed.
 
     Failure to acquire the lock is an error: proceeding unlocked could lose

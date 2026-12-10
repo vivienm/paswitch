@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 # "(null)" instead of the real text.
 _NULL_DESCRIPTION = "(null)"
 
+_NO_EXCLUSIONS = Exclude()
+
 
 class Direction(StrEnum):
     """Cycling direction for the default sink."""
@@ -285,7 +287,7 @@ def cycle_default(
     backend: AudioBackend,
     direction: Direction = Direction.NEXT,
     *,
-    exclude: Exclude = Exclude(),
+    exclude: Exclude = _NO_EXCLUSIONS,
 ) -> Sink:
     """Cycle the default sink in `direction` and return the new default.
 
