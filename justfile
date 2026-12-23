@@ -2,7 +2,7 @@ ci: lint audit test
 
 lint: ruff ty typos
 
-audit: uv-audit
+audit: uv-audit zizmor
 
 test: pytest
 
@@ -23,6 +23,9 @@ pytest *args:
 
 uv-audit:
     uv audit
+
+zizmor:
+    uv run zizmor --offline --strict-collection --format "${ZIZMOR_FORMAT:-plain}" .
 
 typos:
     uv run typos
